@@ -156,13 +156,36 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction();
+    final currentGroupName = ref.watch(
+      proxiesTabControllerStateProvider.select(
+        (state) => state.currentGroupName,
+      ),
+    );
+    final isIpProbing =
+        currentGroupName != null &&
+        ref.watch(
+          proxyIpProbeProvider.select(
+            (state) => state.isGroupProbing(currentGroupName),
+          ),
+        );
     return Scaffold(
       isLoading: isLoading,
       resizeToAvoidBottomInset: false,
       primaryAction: primaryAction,
       searchActions: [?primaryAction],
       iconActions: [
-        if (_isTab && !picker)
+        if (_isTab && !picker) ...[
+          IconButtonData(
+            glyph: AppGlyphs.status,
+            onPressed: isIpProbing
+                ? null
+                : () {
+                    _proxiesTabKey.currentState?.probeIpTypeCurrentGroup();
+                  },
+            tooltip:
+                '${context.appLocalizations.ipType} · ${context.appLocalizations.ipQualityRetry}',
+            isLoading: isIpProbing,
+          ),
           IconButtonData(
             glyph: AppGlyphs.locate,
             onPressed: () {
@@ -170,6 +193,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
             },
             tooltip: context.appLocalizations.scrollToSelected,
           ),
+        ],
       ],
       menuItems: picker ? const [] : _buildMenuItems(context, style),
       title: context.appLocalizations.proxies,

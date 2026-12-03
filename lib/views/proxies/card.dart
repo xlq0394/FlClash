@@ -1,5 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/ip_quality/ip_quality.dart';
+import 'package:fl_clash/features/ip_quality/labels.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -125,6 +127,16 @@ class ProxyCard extends ConsumerWidget {
           label: appLocalizations.addToLocalProxies,
           onPressed: () => _handleAddToLocalProxies(ref),
         ),
+      if (!reservedCustomProxyNames.contains(proxy.name))
+        PopupMenuItem(
+          glyph: AppGlyphs.status,
+          label: '${appLocalizations.ipType} · ${appLocalizations.ipQualityRetry}',
+          onPressed: () {
+            ref
+                .read(proxyIpProbeProvider.notifier)
+                .probeProxy(proxy.name, force: true);
+          },
+        ),
     ];
   }
 
@@ -137,6 +149,7 @@ class ProxyCard extends ConsumerWidget {
       testUrl: testUrl,
       alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
     );
+    final ipTypeBadge = _ProxyIpTypeBadge(proxy: proxy);
     final proxyNameText = _buildProxyNameText(context);
     final typeStyle = AppTextStyle.footnote
         .of(context)
@@ -153,7 +166,15 @@ class ProxyCard extends ConsumerWidget {
                 child: _ProxyDesc(proxy: proxy, style: typeStyle),
               ),
               const SizedBox(height: 6),
-              delayText,
+              SizedBox(
+                height: measure.textHeight(AppTextStyle.footnote),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: 4,
+                  children: [delayText, ipTypeBadge],
+                ),
+              ),
             ],
           )
         : SizedBox(
@@ -164,10 +185,20 @@ class ProxyCard extends ConsumerWidget {
               children: [
                 Flexible(
                   flex: 1,
-                  child: TooltipText(
-                    text: Text(proxy.type, maxLines: 1, style: typeStyle),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Flexible(
+                        child: TooltipText(
+                          text: Text(proxy.type, maxLines: 1, style: typeStyle),
+                        ),
+                      ),
+                      ipTypeBadge,
+                    ],
                   ),
                 ),
+                const SizedBox(width: 4),
                 delayText,
               ],
             ),
@@ -396,6 +427,117 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       ),
                     ),
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProxyIpTypeBadge extends ConsumerStatefulWidget {
+  const _ProxyIpTypeBadge({required this.proxy});
+
+  final Proxy proxy;
+
+  @override
+  ConsumerState<_ProxyIpTypeBadge> createState() => _ProxyIpTypeBadgeState();
+}
+
+class _ProxyIpTypeBadgeState extends ConsumerState<_ProxyIpTypeBadge> {
+  String _resolveNodeName() {
+    final isGroup = GroupType.values.any(
+      (type) => type.name == widget.proxy.type,
+    );
+    return isGroup
+        ? ref.watch(
+            realSelectedProxyStateProvider(
+              widget.proxy.name,
+            ).select((state) => state.proxyName),
+          )
+        : widget.proxy.name;
+  }
+
+  void _scheduleProbe(String nodeName) {
+    if (nodeName.isEmpty || reservedCustomProxyNames.contains(nodeName)) {
+      return;
+    }
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      return;
+    }
+    final entry = ref.read(proxyIpProbeProvider).entryOf(nodeName);
+    if (entry.phase != ProxyIpProbePhase.idle) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(proxyIpProbeProvider.notifier).probeProxy(nodeName);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nodeName = _resolveNodeName();
+    if (nodeName.isEmpty || reservedCustomProxyNames.contains(nodeName)) {
+      return const SizedBox.shrink();
+    }
+    final connected = ref.watch(
+      coreStatusProvider.select((status) => status == CoreStatus.connected),
+    );
+    final entry = ref.watch(
+      proxyIpProbeProvider.select((state) => state.entryOf(nodeName)),
+    );
+    if (connected && entry.phase == ProxyIpProbePhase.idle) {
+      _scheduleProbe(nodeName);
+    }
+
+    final slot = globalState.measure.textHeight(AppTextStyle.footnote);
+    if (entry.isProbing && entry.quality == null) {
+      return SizedBox(
+        height: slot,
+        width: slot,
+        child: HoverTooltip(
+          message: context.appLocalizations.ipType,
+          child: ActivityIndicator(size: slot),
+        ),
+      );
+    }
+
+    final quality = entry.quality;
+    if (quality == null) {
+      return const SizedBox.shrink();
+    }
+
+    final color = switch (quality.level) {
+      IpQualityLevel.good => context.colorScheme.success,
+      IpQualityLevel.risky => context.colorScheme.error,
+      IpQualityLevel.normal => context.colorScheme.onSurfaceVariant,
+    };
+    final label = quality.type.label(context);
+    final org = quality.organization;
+    final tooltip = org != null && org.isNotEmpty ? '$label · $org' : label;
+
+    return GestureDetector(
+      onTap: entry.ip != null
+          ? () => showIpQualitySheet(context, ip: entry.ip!)
+          : null,
+      child: HoverTooltip(
+        message: tooltip,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: color.withValues(alpha: 0.12),
+            shape: AppShape.xs,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            child: Text(
+              label,
+              maxLines: 1,
+              style: AppTextStyle.caption2
+                  .of(context, emphasized: true)
+                  .copyWith(color: color),
+            ),
           ),
         ),
       ),

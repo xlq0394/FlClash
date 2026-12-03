@@ -105,6 +105,16 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
         .delayTestPageGroup(group.name);
   }
 
+  Future<void> probeIpTypeCurrentGroup() async {
+    final group = currentGroup;
+    if (group == null) {
+      return;
+    }
+    await ref
+        .read(proxyIpProbeProvider.notifier)
+        .probeGroup(group.name, force: true);
+  }
+
   Group? get currentGroup {
     return _getGroup(_tabController?.index);
   }

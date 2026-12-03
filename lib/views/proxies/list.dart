@@ -585,6 +585,9 @@ class ListHeader extends ConsumerWidget {
     final isDelayTesting = ref.watch(
       delayTestingGroupsProvider.select((state) => state.contains(groupName)),
     );
+    final isIpProbing = ref.watch(
+      proxyIpProbeProvider.select((state) => state.isGroupProbing(groupName)),
+    );
     final colorScheme = context.colorScheme;
     final level = floating > 0
         ? SurfaceLevel.floatingOf(colorScheme)
@@ -613,6 +616,7 @@ class ListHeader extends ConsumerWidget {
               isExpand: isExpand,
               unfold: unfold,
               isDelayTesting: isDelayTesting,
+              isIpProbing: isIpProbing,
               groupType: group.type.name,
               onScrollToSelected: () {
                 onScrollToSelected(groupName);
@@ -621,6 +625,11 @@ class ListHeader extends ConsumerWidget {
                 ref
                     .read(proxiesActionProvider.notifier)
                     .delayTestPageGroup(groupName);
+              },
+              onProbeIpType: () {
+                ref
+                    .read(proxyIpProbeProvider.notifier)
+                    .probeGroup(groupName, force: true);
               },
               onToggle: () {
                 onChange(groupName);
@@ -787,18 +796,22 @@ class _GroupActions extends StatelessWidget {
     required this.isExpand,
     required this.unfold,
     required this.isDelayTesting,
+    required this.isIpProbing,
     required this.groupType,
     required this.onScrollToSelected,
     required this.onDelayTest,
+    required this.onProbeIpType,
     required this.onToggle,
   });
 
   final bool isExpand;
   final Animation<double> unfold;
   final bool isDelayTesting;
+  final bool isIpProbing;
   final String groupType;
   final VoidCallback onScrollToSelected;
   final VoidCallback onDelayTest;
+  final VoidCallback onProbeIpType;
   final VoidCallback onToggle;
 
   @override
@@ -816,6 +829,14 @@ class _GroupActions extends StatelessWidget {
                   onPressed: onScrollToSelected,
                   iconSize: 19,
                   icon: const GlyphIcon(AppGlyphs.locate),
+                ),
+                IconButton(
+                  tooltip:
+                      '${context.appLocalizations.ipType} · ${context.appLocalizations.ipQualityRetry}',
+                  onPressed: isIpProbing ? null : onProbeIpType,
+                  icon: isIpProbing
+                      ? const ActivityIndicator(size: 24)
+                      : const GlyphIcon(AppGlyphs.status),
                 ),
                 IconButton(
                   tooltip: context.appLocalizations.delayTest,
