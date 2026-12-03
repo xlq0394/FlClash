@@ -235,7 +235,7 @@ class ProxyIpProbeNotifier extends Notifier<ProxyIpProbeState> {
       }
       commonPrint.log(
         'Proxy IP type probe failed for $targetName: $error',
-        logLevel: coreFailureLogLevel(error),
+        logLevel: LogLevel.warning,
       );
       _setEntry(targetName, const ProxyIpEntry(phase: ProxyIpProbePhase.failed));
     }
